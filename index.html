@@ -45,6 +45,15 @@
 @media(max-width:750px){.game-frame{aspect-ratio:1.45}.fork-hint{font-size:11px;padding:6px 8px}}
 @media(max-height:550px) and (orientation:landscape){.game-frame{aspect-ratio:auto;height:calc(100dvh - 204px);min-height:140px}.fork-hint{padding:3px 8px;font-size:11px}}
 .breath-help{font-size:13px;font-weight:650;color:#55758a;text-align:center;line-height:1.4}
+
+#gameCanvas,#flightBtn,#flightBtn *{
+ touch-action:none!important;
+ -webkit-touch-callout:none!important;
+ -webkit-user-select:none!important;
+ user-select:none!important;
+ -webkit-user-drag:none!important;
+ -webkit-tap-highlight-color:transparent;
+}
 </style></head>
 <body><main class="wrap">
 <header class="top"><div class="brand"><div class="logo">🌬️</div><div><h1>숨쉬기 연구소</h1><p>우리 몸의 구조와 기능 · 호흡기관</p></div></div><div class="topnote">5학년 과학　·　인체 탐험</div></header>
@@ -128,8 +137,8 @@
 <div class="card gamecard">
 <div class="gamehud"><div class="hudstat"><span id="phaseName">들숨 미션</span><strong id="gamePlace">코</strong></div><div class="hud-progress"><div class="data-label"><span id="progressLabel">폐까지 이동</span><span id="progressPct">0%</span></div><div class="meter"><div id="gameProgress"></div></div></div><div class="hudstat"><span>시간 · 충돌</span><strong><span id="gameTime">0.0</span><small style="font-size:12px">초</small> · <span id="hits">0</span></strong></div></div>
 <div class="phase-line" id="gameRoute"><span class="current">코</span><span>숨관</span><span>숨관가지</span><span>폐</span></div>
-<div class="game-frame" id="gameFrame"><div class="fork-hint" id="forkHint" hidden>숨관가지 갈림길! 꾹 누르면 오른쪽 길, 손을 떼면 왼쪽 길로 이동합니다.</div><canvas id="gameCanvas" aria-label="공기 방울 장애물 게임"></canvas><div class="overlay" id="gameOverlay"><div class="game-dialog"><h3 id="overlayTitle">공기 대탈출!</h3><p id="overlayText">화살표 방향으로 움직이려면 꾹 누르세요. 손을 떼면 반대쪽으로 이동해요. 뾰족한 벽, 움직이는 문, 왕복 공, 회전 막대를 피하세요. 한쪽 폐까지 갔다가 새로운 장애물을 뚫고 코로 돌아오세요!</p><div class="stars" id="stars" hidden></div><button class="primary" id="startBtn">미션 시작</button></div></div></div>
-<div class="gamebar"><button class="flight" id="flightBtn">☝ 꾹 누르기 ↑ 위로 이동</button><button class="secondary" id="gameReset">↻ 다시 시작</button></div>
+<div class="game-frame" id="gameFrame"><div class="fork-hint" id="forkHint" hidden>숨관가지 갈림길! 꾹 누르면 오른쪽 길, 손을 떼면 왼쪽 길로 이동합니다.</div><canvas id="gameCanvas" draggable="false" aria-label="공기 방울 장애물 게임"></canvas><div class="overlay" id="gameOverlay"><div class="game-dialog"><h3 id="overlayTitle">공기 대탈출!</h3><p id="overlayText">화살표 방향으로 움직이려면 꾹 누르세요. 손을 떼면 반대쪽으로 이동해요. 뾰족한 벽, 움직이는 문, 왕복 공, 회전 막대를 피하세요. 한쪽 폐까지 갔다가 새로운 장애물을 뚫고 코로 돌아오세요!</p><div class="stars" id="stars" hidden></div><button class="primary" id="startBtn">미션 시작</button></div></div></div>
+<div class="gamebar"><button class="flight" id="flightBtn" type="button" draggable="false">☝ 꾹 누르기 ↑ 위로 이동</button><button class="secondary" id="gameReset">↻ 다시 시작</button></div>
 <div class="gamehelp">조작: 화면이나 아래 버튼 또는 스페이스바를 길게 누르면 파란 화살표 방향으로 이동하고, 떼면 반대로 이동합니다. 뾰족한 벽 · 움직이는 문 · 왕복 공 · 회전 막대가 등장해요. 날숨에서는 장애물 배치가 바뀝니다. (장애물은 게임용 가상 요소입니다.)</div>
 </div>
 </section>
@@ -466,13 +475,60 @@ function pauseGame(){if(g.state==='running'||g.state==='turn'){g.state='paused';
 function showOverlay(title,desc,btn){$('overlayTitle').textContent=title;$('overlayText').textContent=desc;$('startBtn').textContent=btn;$('stars').hidden=true;$('gameOverlay').hidden=false}
 $('startBtn').onclick=()=>{if(g.state==='paused'){g.state=g.turn>0?'turn':'running';$('gameOverlay').hidden=true}else startGame()};
 $('gameReset').onclick=()=>startGame();
-function setHeld(v){g.held=v;$('flightBtn').classList.toggle('holding',v)}
-holdHandlers($('flightBtn'),()=>{if(g.state==='running')setHeld(true)},()=>setHeld(false));
-holdHandlers(canvas,()=>{if(g.state==='running')setHeld(true)},()=>setHeld(false));
-window.addEventListener('keydown',e=>{if(current==='game'&&e.code==='Space'&&g.state==='running'){e.preventDefault();setHeld(true)}},true);
-window.addEventListener('keyup',e=>{if(e.code==='Space')setHeld(false)});
+// Game hold controls: use native touch events as well as pointer events.
+ // Explicitly cancel browser gestures on these two surfaces, not on the entire page.
+let gameHold=null;
+function setHeld(v){if(!v)gameHold=null;g.held=v;$('flightBtn').classList.toggle('holding',v)}
+function cancelNative(e){if(e.cancelable!==false)e.preventDefault()}
+function beginGameHold(kind,id,el,touchPointer=false){
+ if(g.state!=='running')return;
+ // On touch browsers the same press may generate pointerdown then touchstart.
+ // Transfer ownership to the touch identifier so a synthetic pointercancel cannot release it early.
+ if(gameHold&&!(kind==='touch'&&gameHold.kind==='pointer'&&gameHold.touchPointer&&gameHold.el===el))return;
+ gameHold={kind,id,el,touchPointer};setHeld(true);
+}
+function endGameHold(kind,id){
+ if(gameHold&&gameHold.kind===kind&&gameHold.id===id)setHeld(false);
+}
+function touchListHas(list,id){return Array.from(list||[]).some(t=>t.identifier===id)}
+const nonPassive={passive:false};
+function bindGameHold(el){
+ el.addEventListener('pointerdown',e=>{
+  if(e.pointerType==='mouse'&&e.button!==0)return;
+  cancelNative(e);beginGameHold('pointer',e.pointerId,el,e.pointerType==='touch');
+  try{el.setPointerCapture(e.pointerId)}catch{}
+ },nonPassive);
+ el.addEventListener('pointermove',e=>{if(gameHold&&gameHold.el===el)cancelNative(e)},nonPassive);
+ el.addEventListener('pointerup',e=>{if(gameHold?.kind==='pointer'&&gameHold.id===e.pointerId){cancelNative(e);endGameHold('pointer',e.pointerId)}},nonPassive);
+ el.addEventListener('pointercancel',e=>endGameHold('pointer',e.pointerId));
+ // TouchEvent dispatch keeps the original touch target even if the finger slides outside.
+ el.addEventListener('touchstart',e=>{
+  cancelNative(e);const t=e.changedTouches&&e.changedTouches[0];
+  if(t)beginGameHold('touch',t.identifier,el);
+ },nonPassive);
+ el.addEventListener('touchmove',e=>cancelNative(e),nonPassive);
+ el.addEventListener('touchend',e=>{cancelNative(e);if(gameHold?.kind==='touch'&&touchListHas(e.changedTouches,gameHold.id))endGameHold('touch',gameHold.id)},nonPassive);
+ el.addEventListener('touchcancel',e=>{if(gameHold?.kind==='touch'&&touchListHas(e.changedTouches,gameHold.id))endGameHold('touch',gameHold.id)},nonPassive);
+ for(const type of ['contextmenu','dragstart','selectstart','gesturestart','gesturechange'])el.addEventListener(type,cancelNative,nonPassive);
+ el.addEventListener('keydown',e=>{
+  if((e.key===' '||e.key==='Enter')&&!e.repeat){cancelNative(e);beginGameHold('key',e.key,el)}
+ });
+ el.addEventListener('keyup',e=>{if(e.key===' '||e.key==='Enter'){cancelNative(e);endGameHold('key',e.key)}});
+ el.addEventListener('blur',()=>{if(gameHold?.kind==='key'&&gameHold.el===el)setHeld(false)});
+}
+bindGameHold($('flightBtn'));bindGameHold(canvas);
+ // Window fallback releases a held pointer even if pointer capture is unavailable.
+window.addEventListener('pointerup',e=>endGameHold('pointer',e.pointerId));
+window.addEventListener('pointercancel',e=>endGameHold('pointer',e.pointerId));
+window.addEventListener('touchmove',e=>{if(gameHold?.kind==='touch'&&touchListHas(e.touches,gameHold.id))cancelNative(e)},{passive:false,capture:true});
+for(const type of ['touchend','touchcancel'])window.addEventListener(type,e=>{
+ if(gameHold?.kind==='touch'&&touchListHas(e.changedTouches,gameHold.id)){cancelNative(e);endGameHold('touch',gameHold.id)}
+},{passive:false,capture:true});
+window.addEventListener('keydown',e=>{if(current==='game'&&e.code==='Space'&&g.state==='running'){cancelNative(e);if(!e.repeat)beginGameHold('key',' ',$('flightBtn'))}},true);
+window.addEventListener('keyup',e=>{if(e.code==='Space'){endGameHold('key',' ')}else if(e.key==='Enter'){endGameHold('key','Enter')}});
 window.addEventListener('blur',()=>{setHeld(false);setModelDir(0)});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){setHeld(false);setModelDir(0);pauseGame()}});
+
 function collision(){if(g.inv>0)return;g.hits++;g.inv=1.15;g.flash=.27;g.vel=0}
 function tickGame(dt){
  if(g.state==='turn'){g.turn-=dt;if(g.turn<=0){g.state='running';g.leg=-1;g.off=0;g.vel=0;g.turn=0;g.inv=.6;hitSet.clear();setHeld(false)}updateCamera(dt);return}
@@ -498,7 +554,8 @@ function updateHUD(){
  const len=gameLength(),pct=Math.round((g.leg===1?g.s/len:1-g.s/len)*100),place=nameAt(g.s),p=currentPose(),dir=sideWord(p);
  $('phaseName').textContent=g.leg===1?'들숨 미션':'날숨 미션';$('gamePlace').textContent=place;$('progressLabel').textContent=g.leg===1?'폐까지 이동':'코까지 돌아오기';$('progressPct').textContent=pct+'%';$('gameProgress').style.width=pct+'%';$('gameTime').textContent=g.t.toFixed(1);$('hits').textContent=g.hits;
  let names=['코','숨관','숨관가지','폐'];if(g.leg===-1)names.reverse();let i=names.indexOf(place);$('gameRoute').innerHTML=names.map((n,j)=>'<span class="'+(i===j?'current':i>j?'done':'')+'">'+n+'</span>').join('');
- $('flightBtn').textContent='☝ 꾹 누르기 '+dir[1]+' '+dir[0]+'으로 이동';
+ const flightBtn=$('flightBtn'),flightLabel='☝ 꾹 누르기 '+dir[1]+' '+dir[0]+'으로 이동';
+ if(flightBtn.textContent!==flightLabel){if(flightBtn.firstChild?.nodeType===3)flightBtn.firstChild.nodeValue=flightLabel;else flightBtn.textContent=flightLabel}
  $('forkHint').hidden=!(g.leg===1&&!g.branch&&g.s>=FORK-650&&g.state==='running');
 }
 function finishGame(){setHeld(false);const stars=g.hits<=2?5:g.hits<=5?4:g.hits<=9?3:g.hits<=15?2:1;
